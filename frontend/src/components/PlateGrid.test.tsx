@@ -99,6 +99,11 @@ describe('PlateGrid', () => {
     const cells = container.querySelectorAll('.well')
     expect(cells[0].getAttribute('data-compact')).toBe('true')
 
+    // jsdom cannot measure layout, but it can hold the mechanism in place: a
+    // dense plate scrolls rather than squeezing its cells past legibility on a
+    // narrow screen. Remove the wrapper and 12 columns collapse to 20px.
+    expect(container.querySelector('.plate-scroll > .plate')).not.toBeNull()
+
     // The control column still has to read as no data rather than a number.
     const control = screen.getByRole('button', { name: 'Well A12, no reading' })
     expect(control.textContent).not.toMatch(/NaN|undefined|\d+%/)

@@ -28,24 +28,26 @@ export function PlateGrid({ plate, selectedWellId, onSelectWell }: Props) {
     .map((well) => well.label.replace(/\d+$/, ''))
 
   return (
-    <div className="plate" style={{ '--columns': columns } as React.CSSProperties}>
-      <div className="plate__corner" aria-hidden="true" />
-      {columnHeaders.map((column) => (
-        <div key={`column-${column}`} className="plate__header" aria-hidden="true">
-          {column}
-        </div>
-      ))}
+    <div className="plate-scroll">
+      <div className="plate" style={{ '--columns': columns } as React.CSSProperties}>
+        <div className="plate__corner" aria-hidden="true" />
+        {columnHeaders.map((column) => (
+          <div key={`column-${column}`} className="plate__header" aria-hidden="true">
+            {column}
+          </div>
+        ))}
 
-      {Array.from({ length: rows }, (_, rowIndex) => (
-        <Row
-          key={rowHeaders[rowIndex]}
-          label={rowHeaders[rowIndex]}
-          wells={plate.wells.filter((well) => well.row_index === rowIndex)}
-          selectedWellId={selectedWellId}
-          compact={compact}
-          onSelectWell={onSelectWell}
-        />
-      ))}
+        {Array.from({ length: rows }, (_, rowIndex) => (
+          <Row
+            key={rowHeaders[rowIndex]}
+            label={rowHeaders[rowIndex]}
+            wells={plate.wells.filter((well) => well.row_index === rowIndex)}
+            selectedWellId={selectedWellId}
+            compact={compact}
+            onSelectWell={onSelectWell}
+          />
+        ))}
+      </div>
     </div>
   )
 }

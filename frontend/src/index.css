@@ -81,12 +81,21 @@ body {
 
 /* --- plate ------------------------------------------------------------- */
 
+/* A 96-well plate cannot shrink to fit a phone and stay readable, so past a
+   point the plate scrolls sideways instead of compressing its cells. */
+.plate-scroll {
+  overflow-x: auto;
+  margin: 1rem 0;
+  padding-bottom: 0.25rem;
+}
+
 .plate {
   display: grid;
-  /* Driven by the format the server sent, so a denser plate is data, not code. */
-  grid-template-columns: auto repeat(var(--columns), minmax(0, 1fr));
+  /* Driven by the format the server sent, so a denser plate is data, not code.
+     The floor is the narrowest a cell can be and still show "100%". */
+  grid-template-columns: auto repeat(var(--columns), minmax(3rem, 1fr));
   gap: 0.5rem;
-  margin: 1rem 0;
+  min-width: min-content;
 }
 
 .plate__header {
