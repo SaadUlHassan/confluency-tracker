@@ -44,6 +44,8 @@ services:
       # Inside the network the API is reachable by service name, not localhost.
       VITE_API_PROXY_TARGET: http://backend:8000
       VITE_USE_POLLING: 'true'
+      # Reachable by service name from inside the network, not just localhost.
+      VITE_ALLOWED_HOSTS: frontend
     volumes:
       - ./frontend:/app
       # Keeps the image's node_modules instead of letting the bind mount hide it.

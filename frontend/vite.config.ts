@@ -10,10 +10,16 @@ const apiTarget = process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:8000'
 // container, so file watching has to poll there. Native runs do not.
 const usePolling = process.env.VITE_USE_POLLING === 'true'
 
+// Vite answers 403 to any Host it does not recognise, which guards against DNS
+// rebinding but also blocks reaching the dev server by its compose service
+// name. Named hosts are opted in explicitly rather than disabling the check.
+const allowedHosts = process.env.VITE_ALLOWED_HOSTS?.split(',').filter(Boolean) ?? []
+
 export default defineConfig({
   plugins: [react()],
   server: {
     host: true, // listen on 0.0.0.0 so the container port mapping reaches it
+    allowedHosts,
     port: 5173,
     proxy: {
       '/api': { target: apiTarget, changeOrigin: true },

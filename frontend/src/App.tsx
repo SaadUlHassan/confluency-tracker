@@ -1,41 +1,94 @@
-import { useEffect, useState } from 'react'
+import { PlateGrid } from './components/PlateGrid'
+import { WellDetailPanel } from './components/WellDetailPanel'
+import { usePlate, usePlates } from './hooks/usePlates'
+import { useSelection } from './hooks/useSelection'
+import { BAND_LABELS, type Band } from './lib/confluency'
 
-// Phase 0 placeholder. Its only job is to prove the Vite dev proxy reaches
-// Django on the same origin; Phase 5 replaces this with the plate view.
-type ApiStatus =
-  { state: 'loading' } | { state: 'ok'; status: string } | { state: 'error'; message: string }
+const LEGEND: Band[] = ['very-low', 'growing', 'optimal', 'over', 'none']
 
 export default function App() {
-  const [api, setApi] = useState<ApiStatus>({ state: 'loading' })
+  const { plateId, wellId, select } = useSelection()
+  const plates = usePlates()
 
-  useEffect(() => {
-    let cancelled = false
+  // Nothing chosen yet: fall back to the first plate the API lists, which is
+  // the most recently seeded one.
+  const activePlateId = plateId ?? plates.data?.[0]?.id ?? null
+  const plate = usePlate(activePlateId)
 
-    fetch('/api/health')
-      .then((response) => {
-        if (!response.ok) throw new Error(`HTTP ${response.status}`)
-        return response.json() as Promise<{ status: string }>
-      })
-      .then((body) => {
-        if (!cancelled) setApi({ state: 'ok', status: body.status })
-      })
-      .catch((error: unknown) => {
-        if (!cancelled) setApi({ state: 'error', message: String(error) })
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [])
+  const selectedWell = plate.data?.wells.find((well) => well.id === wellId) ?? null
 
   return (
-    <main>
-      <h1>Confluency Tracker</h1>
-      <p>
-        Backend: {api.state === 'loading' && <span>checking…</span>}
-        {api.state === 'ok' && <strong>reachable ({api.status})</strong>}
-        {api.state === 'error' && <strong>unreachable — {api.message}</strong>}
-      </p>
-    </main>
+    <div className="app">
+      <header className="app__header">
+        <h1>Confluency Tracker</h1>
+
+        {plates.isSuccess && plates.data.length > 0 && (
+          <label className="picker">
+            <span className="field__label">Plate</span>
+            <select
+              value={activePlateId ?? ''}
+              onChange={(event) => select({ plateId: Number(event.target.value), wellId: null })}
+            >
+              {plates.data.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.name} · {option.format.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </header>
+
+      {plates.isPending && <p className="muted">Loading plates…</p>}
+      {plates.isError && (
+        <p className="error" role="alert">
+          Could not reach the API: {plates.error.message}
+        </p>
+      )}
+      {plates.isSuccess && plates.data.length === 0 && (
+        <p className="muted">No plates exist yet. Migrations seed them.</p>
+      )}
+
+      {plate.isPending && activePlateId !== null && <p className="muted">Loading plate…</p>}
+      {plate.isError && (
+        <p className="error" role="alert">
+          Could not load the plate: {plate.error.message}
+        </p>
+      )}
+
+      {plate.isSuccess && (
+        <main className="app__body">
+          <section>
+            <p className="muted">
+              Seeded {new Date(plate.data.seeded_at).toLocaleDateString()} · select a well to record
+              or correct a reading
+            </p>
+
+            <PlateGrid
+              plate={plate.data}
+              selectedWellId={wellId}
+              onSelectWell={(id) => select({ plateId: plate.data.id, wellId: id })}
+            />
+
+            <ul className="legend">
+              {LEGEND.map((band) => (
+                <li key={band} className="legend__item">
+                  <span className="legend__swatch" data-band={band} aria-hidden="true" />
+                  {BAND_LABELS[band]}
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          {selectedWell === null ? (
+            <aside className="panel panel--empty">
+              <p className="muted">Select a well to see its readings.</p>
+            </aside>
+          ) : (
+            <WellDetailPanel plateId={plate.data.id} well={selectedWell} />
+          )}
+        </main>
+      )}
+    </div>
   )
 }
