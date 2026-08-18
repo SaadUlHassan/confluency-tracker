@@ -68,6 +68,10 @@ class RecordMeasurementIn(Schema):
 
 
 class CorrectMeasurementIn(Schema):
+    """`value` is required: a correction that does not state the corrected
+    reading is meaningless, so this models one domain action rather than a
+    generic partial update."""
+
     value: int = Field(ge=0, le=100)
     recorded_at: datetime | None = Field(
         default=None, description="Only supply this if the observation time was itself wrong."

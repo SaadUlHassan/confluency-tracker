@@ -48,16 +48,6 @@ def observation_time(supplied: datetime | None, default: datetime) -> datetime:
     return recorded_at
 
 
-def with_correction_flag(measurements):
-    """Annotate whether each reading has ever been corrected.
-
-    One EXISTS in the same query rather than a `.revisions.exists()` per row.
-    """
-    return measurements.annotate(
-        was_corrected=Exists(MeasurementRevision.objects.filter(measurement=OuterRef("pk")))
-    )
-
-
 @router.get("/plates", response=list[PlateSummaryOut], tags=["plates"])
 def list_plates(request):
     return Plate.objects.select_related("format")
@@ -88,7 +78,11 @@ def get_plate(request, plate_id: int):
 def list_well_measurements(request, well_id: int):
     """Every reading for a well, newest observation first."""
     well = get_object_or_404(Well, pk=well_id)
-    return with_correction_flag(well.measurements.all())
+
+    # One EXISTS inside the same query, rather than a .revisions.exists() per row.
+    return well.measurements.annotate(
+        was_corrected=Exists(MeasurementRevision.objects.filter(measurement=OuterRef("pk")))
+    )
 
 
 @router.post("/wells/{int:well_id}/measurements", response={201: MeasurementOut}, tags=["wells"])
@@ -116,18 +110,25 @@ def correct_measurement(request, measurement_id: int, payload: CorrectMeasuremen
     measurement = get_object_or_404(Measurement, pk=measurement_id)
     recorded_at = observation_time(payload.recorded_at, default=measurement.recorded_at)
 
-    with transaction.atomic():
-        # Written before the update, so the revision records the old values
-        # rather than the new ones.
-        MeasurementRevision.objects.create(
-            measurement=measurement,
-            previous_value=measurement.value,
-            previous_recorded_at=measurement.recorded_at,
-            reason=payload.reason,
-        )
-        measurement.value = payload.value
-        measurement.recorded_at = recorded_at
-        measurement.save(update_fields=["value", "recorded_at"])
+    # Resubmitting the same numbers is not a correction. Recording one anyway
+    # would put "was 70%, now 70%" in the audit trail and mark the reading as
+    # corrected forever -- and opening an inline editor and saving without
+    # changing anything is an ordinary thing for a user to do.
+    is_a_change = payload.value != measurement.value or recorded_at != measurement.recorded_at
 
-    measurement.was_corrected = True
+    if is_a_change:
+        with transaction.atomic():
+            # Written before the update, so the revision records the old values
+            # rather than the new ones.
+            MeasurementRevision.objects.create(
+                measurement=measurement,
+                previous_value=measurement.value,
+                previous_recorded_at=measurement.recorded_at,
+                reason=payload.reason,
+            )
+            measurement.value = payload.value
+            measurement.recorded_at = recorded_at
+            measurement.save(update_fields=["value", "recorded_at"])
+
+    measurement.was_corrected = is_a_change or measurement.revisions.exists()
     return measurement
