@@ -10,6 +10,7 @@ under distinct names, and tests assert about their own objects rather than
 about global counts.
 """
 
+import json
 from datetime import timedelta
 from itertools import count
 
@@ -19,6 +20,27 @@ from django.utils import timezone
 from plates.models import Measurement, Plate, PlateFormat
 
 _plate_names = count(1)
+
+
+class ApiClient:
+    """Django's test client, minus the JSON boilerplate at every call site."""
+
+    def __init__(self, client):
+        self._client = client
+
+    def get(self, path: str):
+        return self._client.get(path)
+
+    def post(self, path: str, **body):
+        return self._client.post(path, json.dumps(body), content_type="application/json")
+
+    def patch(self, path: str, **body):
+        return self._client.patch(path, json.dumps(body), content_type="application/json")
+
+
+@pytest.fixture
+def api(db, client):
+    return ApiClient(client)
 
 
 @pytest.fixture

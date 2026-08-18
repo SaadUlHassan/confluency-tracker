@@ -12,7 +12,7 @@ from django.db import transaction
 from django.db.models import Exists, OuterRef
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from ninja import Router
+from ninja import Router, Status
 from ninja.errors import HttpError
 
 from plates.models import Measurement, MeasurementRevision, Plate, Well
@@ -96,7 +96,7 @@ def record_measurement(request, well_id: int, payload: RecordMeasurementIn):
         note=payload.note,
     )
     measurement.was_corrected = False
-    return 201, measurement
+    return Status(201, measurement)
 
 
 @router.patch("/measurements/{int:measurement_id}", response=MeasurementOut, tags=["measurements"])
