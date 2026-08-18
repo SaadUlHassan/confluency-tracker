@@ -74,6 +74,42 @@ describe('PlateGrid', () => {
     expect(grid.style.getPropertyValue('--columns')).toBe('3')
   })
 
+  it('switches to compact cells for a denser format', () => {
+    const dense: PlateDetail = {
+      ...PLATE,
+      format: { name: '96-well', rows: 8, columns: 12 },
+      wells: Array.from({ length: 96 }, (_, index) => {
+        const row = Math.floor(index / 12)
+        const column = index % 12
+        // Column 12 is the unseeded control column.
+        const value = column === 11 ? null : 50
+        return well(index + 1, `${'ABCDEFGH'[row]}${column + 1}`, row, column, value)
+      }),
+    }
+
+    const { container } = render(
+      <PlateGrid plate={dense} selectedWellId={null} onSelectWell={vi.fn()} />,
+    )
+
+    expect(screen.getAllByRole('button')).toHaveLength(96)
+    expect(
+      (container.querySelector('.plate') as HTMLElement).style.getPropertyValue('--columns'),
+    ).toBe('12')
+
+    const cells = container.querySelectorAll('.well')
+    expect(cells[0].getAttribute('data-compact')).toBe('true')
+
+    // The control column still has to read as no data rather than a number.
+    const control = screen.getByRole('button', { name: 'Well A12, no reading' })
+    expect(control.textContent).not.toMatch(/NaN|undefined|\d+%/)
+    expect(control.getAttribute('title')).toBe('A12: no readings')
+
+    // Compact hides the band text, so the title carries it instead.
+    expect(screen.getByRole('button', { name: /Well A1,/ }).getAttribute('title')).toMatch(
+      /^A1: 50% · Growing · /,
+    )
+  })
+
   it('marks the selected well as pressed', () => {
     render(<PlateGrid plate={PLATE} selectedWellId={4} onSelectWell={vi.fn()} />)
 

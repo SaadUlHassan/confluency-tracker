@@ -27,7 +27,13 @@ export function WellCell({ well, selected, compact, onSelect }: Props) {
       data-compact={compact || undefined}
       aria-pressed={selected}
       aria-label={`Well ${well.label}, ${reading}${when}`}
-      title={latest === null ? `${well.label}: no readings` : absoluteTime(latest.recorded_at)}
+      // A compact cell drops the band and the timestamp for want of room, so
+      // the title has to carry them for anyone hovering.
+      title={
+        latest === null
+          ? `${well.label}: no readings`
+          : `${well.label}: ${latest.value}% · ${BAND_LABELS[band]} · ${absoluteTime(latest.recorded_at)}`
+      }
       onClick={() => onSelect(well.id)}
     >
       <span className="well__label">{well.label}</span>
