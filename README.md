@@ -5,8 +5,8 @@ Records and visualises cell confluency measurements on microplates.
 Django + Django Ninja for the API, React + TypeScript for the frontend, Postgres
 in the container path.
 
-> **Status:** scaffolding complete (Phase 0). The data model, API, and plate view
-> are still to come; this README grows as they land.
+> **Status:** data model and seed migrations complete. The API and the plate
+> view are still to come; this README grows as they land.
 
 ## Running it
 

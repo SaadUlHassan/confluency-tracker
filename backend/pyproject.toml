@@ -5,7 +5,9 @@
 [tool.ruff]
 target-version = "py313"
 line-length = 100
-extend-exclude = ["*/migrations/*"]
+# Migrations are deliberately NOT excluded. The usual reason to skip them is
+# line-length noise in generated files, which `ruff format` fixes once; skipping
+# them would also exempt hand-written data migrations, which carry real logic.
 
 [tool.ruff.lint]
 select = [

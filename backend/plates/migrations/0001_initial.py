@@ -6,93 +6,179 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     initial = True
 
-    dependencies = [
-    ]
+    dependencies = []
 
     operations = [
         migrations.CreateModel(
-            name='Measurement',
+            name="Measurement",
             fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('value', models.PositiveSmallIntegerField(help_text='Confluency as a whole percent, 0-100.')),
-                ('recorded_at', models.DateTimeField(default=django.utils.timezone.now, help_text='When the observation was made.')),
-                ('created_at', models.DateTimeField(auto_now_add=True, help_text='When the row was written.')),
-                ('note', models.TextField(blank=True, default='')),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True, primary_key=True, serialize=False, verbose_name="ID"
+                    ),
+                ),
+                (
+                    "value",
+                    models.PositiveSmallIntegerField(
+                        help_text="Confluency as a whole percent, 0-100."
+                    ),
+                ),
+                (
+                    "recorded_at",
+                    models.DateTimeField(
+                        default=django.utils.timezone.now,
+                        help_text="When the observation was made.",
+                    ),
+                ),
+                (
+                    "created_at",
+                    models.DateTimeField(auto_now_add=True, help_text="When the row was written."),
+                ),
+                ("note", models.TextField(blank=True, default="")),
             ],
             options={
-                'ordering': ['-recorded_at', '-id'],
+                "ordering": ["-recorded_at", "-id"],
             },
         ),
         migrations.CreateModel(
-            name='MeasurementRevision',
+            name="MeasurementRevision",
             fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('previous_value', models.PositiveSmallIntegerField()),
-                ('previous_recorded_at', models.DateTimeField()),
-                ('changed_at', models.DateTimeField(auto_now_add=True)),
-                ('reason', models.TextField(blank=True, default='')),
-                ('measurement', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='revisions', to='plates.measurement')),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True, primary_key=True, serialize=False, verbose_name="ID"
+                    ),
+                ),
+                ("previous_value", models.PositiveSmallIntegerField()),
+                ("previous_recorded_at", models.DateTimeField()),
+                ("changed_at", models.DateTimeField(auto_now_add=True)),
+                ("reason", models.TextField(blank=True, default="")),
+                (
+                    "measurement",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        related_name="revisions",
+                        to="plates.measurement",
+                    ),
+                ),
             ],
             options={
-                'ordering': ['-changed_at', '-id'],
+                "ordering": ["-changed_at", "-id"],
             },
         ),
         migrations.CreateModel(
-            name='PlateFormat',
+            name="PlateFormat",
             fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('name', models.CharField(max_length=32, unique=True)),
-                ('rows', models.PositiveSmallIntegerField()),
-                ('columns', models.PositiveSmallIntegerField()),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True, primary_key=True, serialize=False, verbose_name="ID"
+                    ),
+                ),
+                ("name", models.CharField(max_length=32, unique=True)),
+                ("rows", models.PositiveSmallIntegerField()),
+                ("columns", models.PositiveSmallIntegerField()),
             ],
             options={
-                'ordering': ['rows', 'columns'],
-                'constraints': [models.CheckConstraint(condition=models.Q(('rows__gt', 0), ('columns__gt', 0)), name='plateformat_dimensions_gt_zero')],
+                "ordering": ["rows", "columns"],
+                "constraints": [
+                    models.CheckConstraint(
+                        condition=models.Q(("rows__gt", 0), ("columns__gt", 0)),
+                        name="plateformat_dimensions_gt_zero",
+                    )
+                ],
             },
         ),
         migrations.CreateModel(
-            name='Plate',
+            name="Plate",
             fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('name', models.CharField(help_text='Barcode or bench label.', max_length=64, unique=True)),
-                ('seeded_at', models.DateTimeField(help_text='When cells were seeded into this plate.')),
-                ('created_at', models.DateTimeField(auto_now_add=True)),
-                ('format', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='plates', to='plates.plateformat')),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True, primary_key=True, serialize=False, verbose_name="ID"
+                    ),
+                ),
+                (
+                    "name",
+                    models.CharField(
+                        help_text="Barcode or bench label.", max_length=64, unique=True
+                    ),
+                ),
+                (
+                    "seeded_at",
+                    models.DateTimeField(help_text="When cells were seeded into this plate."),
+                ),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                (
+                    "format",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="plates",
+                        to="plates.plateformat",
+                    ),
+                ),
             ],
             options={
-                'ordering': ['-seeded_at', 'name'],
+                "ordering": ["-seeded_at", "name"],
             },
         ),
         migrations.CreateModel(
-            name='Well',
+            name="Well",
             fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('row_index', models.PositiveSmallIntegerField(help_text='0-based; 0 renders as row A.')),
-                ('column_index', models.PositiveSmallIntegerField(help_text='0-based; 0 renders as column 1.')),
-                ('plate', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='wells', to='plates.plate')),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True, primary_key=True, serialize=False, verbose_name="ID"
+                    ),
+                ),
+                (
+                    "row_index",
+                    models.PositiveSmallIntegerField(help_text="0-based; 0 renders as row A."),
+                ),
+                (
+                    "column_index",
+                    models.PositiveSmallIntegerField(help_text="0-based; 0 renders as column 1."),
+                ),
+                (
+                    "plate",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        related_name="wells",
+                        to="plates.plate",
+                    ),
+                ),
             ],
             options={
-                'ordering': ['row_index', 'column_index'],
+                "ordering": ["row_index", "column_index"],
             },
         ),
         migrations.AddField(
-            model_name='measurement',
-            name='well',
-            field=models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='measurements', to='plates.well'),
+            model_name="measurement",
+            name="well",
+            field=models.ForeignKey(
+                on_delete=django.db.models.deletion.CASCADE,
+                related_name="measurements",
+                to="plates.well",
+            ),
         ),
         migrations.AddConstraint(
-            model_name='well',
-            constraint=models.UniqueConstraint(fields=('plate', 'row_index', 'column_index'), name='unique_well_position_per_plate'),
+            model_name="well",
+            constraint=models.UniqueConstraint(
+                fields=("plate", "row_index", "column_index"), name="unique_well_position_per_plate"
+            ),
         ),
         migrations.AddIndex(
-            model_name='measurement',
-            index=models.Index(fields=['well', '-recorded_at'], name='measurement_latest_idx'),
+            model_name="measurement",
+            index=models.Index(fields=["well", "-recorded_at"], name="measurement_latest_idx"),
         ),
         migrations.AddConstraint(
-            model_name='measurement',
-            constraint=models.CheckConstraint(condition=models.Q(('value__gte', 0), ('value__lte', 100)), name='measurement_value_percentage'),
+            model_name="measurement",
+            constraint=models.CheckConstraint(
+                condition=models.Q(("value__gte", 0), ("value__lte", 100)),
+                name="measurement_value_percentage",
+            ),
         ),
     ]

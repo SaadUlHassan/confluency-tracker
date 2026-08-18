@@ -81,6 +81,10 @@ DATABASES = {
     "default": dj_database_url.config(
         default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
         conn_max_age=600,
+        # Persistent connections outlive a database restart, which happens on
+        # every `docker compose restart db`; without a health check the first
+        # request after one fails on a dead connection.
+        conn_health_checks=True,
     )
 }
 
