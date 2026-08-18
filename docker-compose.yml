@@ -1,0 +1,57 @@
+# Development stack: `docker compose up` gives a migrated database, the API, and
+# the frontend. Credentials here are local-only by design and are the reason
+# this file is safe to commit; production injects secrets at runtime instead.
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: confluency
+      POSTGRES_USER: confluency
+      POSTGRES_PASSWORD: confluency
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # The backend waits on this rather than sleeping, so a slow first start
+      # does not turn into a failed migration.
+      test: ['CMD-SHELL', 'pg_isready -U confluency -d confluency']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    # Deliberately not published to the host. The backend reaches Postgres by
+    # service name, and an unpublished port cannot collide with a database the
+    # person cloning this already runs. Use `docker compose exec db psql` to
+    # inspect it.
+
+  backend:
+    build: ./backend
+    command: sh -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"
+    environment:
+      DATABASE_URL: postgres://confluency:confluency@db:5432/confluency
+      DJANGO_DEBUG: 'true'
+      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,backend
+    volumes:
+      - ./backend:/app
+    ports:
+      - '8000:8000'
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    environment:
+      # Inside the network the API is reachable by service name, not localhost.
+      VITE_API_PROXY_TARGET: http://backend:8000
+      VITE_USE_POLLING: 'true'
+    volumes:
+      - ./frontend:/app
+      # Keeps the image's node_modules instead of letting the bind mount hide it.
+      - /app/node_modules
+    ports:
+      - '5173:5173'
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:

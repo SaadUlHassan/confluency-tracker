@@ -1,0 +1,23 @@
+# Tool configuration only. Dependencies live in requirements*.txt, which keeps
+# the Docker layer cache simple and avoids packaging a Django project as a
+# distributable it will never be.
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+extend-exclude = ["*/migrations/*"]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle
+    "F",   # pyflakes
+    "I",   # import sorting
+    "UP",  # pyupgrade
+    "B",   # bugbear
+    "DJ",  # Django-specific checks
+]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings"
+python_files = ["test_*.py"]
+addopts = "-q"

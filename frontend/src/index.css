@@ -1,0 +1,29 @@
+/* Minimal base. Confluency band colours are defined in Phase 5 alongside the
+   plate view, so that the palette lives next to the component that reads it. */
+
+:root {
+  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --text: #1a1a1a;
+  --text-muted: #5c5c5c;
+  --bg: #ffffff;
+  --border: #d8d8d8;
+
+  font: 16px/1.5 var(--sans);
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 2rem;
+  color: var(--text);
+  background: var(--bg);
+}
+
+h1 {
+  font-size: 1.5rem;
+  margin: 0 0 1rem;
+}
