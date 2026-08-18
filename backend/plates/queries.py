@@ -23,6 +23,10 @@ def latest_measurements_for_plate(plate_id: int) -> dict[int, Measurement]:
     wells and look them up here, so an empty well renders as "no data" rather
     than disappearing from the grid.
     """
+    # This ordering deliberately repeats Measurement.Meta.ordering rather than
+    # reusing it. Meta.ordering is a display default; this one decides which
+    # reading is the latest, and a cosmetic change to the former must not
+    # silently redefine the latter.
     most_recent_in_well = Subquery(
         Measurement.objects.filter(well=OuterRef("pk"))
         .order_by("-recorded_at", "-id")
@@ -39,7 +43,8 @@ def latest_measurements_for_plate(plate_id: int) -> dict[int, Measurement]:
         .values_list("latest_id", flat=True)
     )
 
-    return {
-        measurement.well_id: measurement
-        for measurement in Measurement.objects.filter(pk__in=latest_ids)
-    }
+    # order_by() clears Meta.ordering. These rows go straight into a dict, so
+    # sorting them is a Sort node in the plan that nothing reads.
+    latest = Measurement.objects.filter(pk__in=latest_ids).order_by()
+
+    return {measurement.well_id: measurement for measurement in latest}

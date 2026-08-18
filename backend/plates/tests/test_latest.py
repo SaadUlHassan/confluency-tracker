@@ -45,19 +45,35 @@ def test_a_backdated_reading_does_not_become_the_latest(make_plate, record):
 
 
 def test_ties_on_observation_time_resolve_to_the_newest_row(make_plate, record):
-    """Two readings can share a timestamp; the result still has to be stable."""
+    """Two scientists can record the same well at the same instant.
+
+    Three tied readings rather than two, so an implementation with no tiebreak
+    is unlikely to satisfy this by luck.
+    """
     plate = make_plate()
     well = plate.wells.first()
 
-    first = record(well, 40, days_ago=1)
-    second = record(well, 55, days_ago=1)
-    second.recorded_at = first.recorded_at
-    second.save(update_fields=["recorded_at"])
+    tied = [record(well, value, days_ago=1) for value in (40, 55, 70)]
+    shared_timestamp = tied[0].recorded_at
+    for measurement in tied[1:]:
+        measurement.recorded_at = shared_timestamp
+        measurement.save(update_fields=["recorded_at"])
 
     latest = latest_measurements_for_plate(plate.id)
 
-    assert latest[well.id] == second
-    assert latest[well.id].value == 55
+    assert latest[well.id].id == max(m.id for m in tied)
+    assert latest[well.id].value == 70
+
+
+def test_an_unknown_plate_yields_nothing(make_plate, record):
+    """A read primitive, so an absent plate is empty rather than an error.
+
+    Rejecting unknown ids belongs at the API boundary, which returns 404.
+    """
+    plate = make_plate()
+    record(plate.wells.first(), 30)
+
+    assert latest_measurements_for_plate(plate.id + 10_000) == {}
 
 
 def test_wells_without_readings_are_absent(make_plate, record):
