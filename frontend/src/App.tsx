@@ -85,7 +85,11 @@ export default function App() {
               <p className="muted">Select a well to see its readings.</p>
             </aside>
           ) : (
-            <WellDetailPanel plateId={plate.data.id} well={selectedWell} />
+            /* Keyed by well so selecting a different one remounts the panel.
+               Without this the entry form keeps whatever was typed for the
+               previous well, and a reading meant for A1 can be submitted
+               against A2. */
+            <WellDetailPanel key={selectedWell.id} plateId={plate.data.id} well={selectedWell} />
           )}
         </main>
       )}

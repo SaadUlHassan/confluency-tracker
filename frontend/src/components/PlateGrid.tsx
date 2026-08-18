@@ -19,6 +19,10 @@ export function PlateGrid({ plate, selectedWellId, onSelectWell }: Props) {
   const compact = columns > 6
 
   const columnHeaders = Array.from({ length: columns }, (_, index) => index + 1)
+
+  // Row letters are taken off the labels the server already produced rather
+  // than derived again here. Duplicating the rule would mean two places to fix
+  // when a format runs past Z into AA.
   const rowHeaders = plate.wells
     .filter((well) => well.column_index === 0)
     .map((well) => well.label.replace(/\d+$/, ''))

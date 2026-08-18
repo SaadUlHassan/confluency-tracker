@@ -54,10 +54,17 @@ function HistoryRow({
 
   const correct = useCorrectMeasurement(plateId, well.id)
 
-  const cancel = () => {
-    setEditing(false)
+  // Seed the inputs when the editor opens rather than when the row mounts, so
+  // they reflect the reading as it stands now and not as it was first rendered.
+  const startEditing = () => {
     setValue(String(reading.value))
     setReason('')
+    correct.reset()
+    setEditing(true)
+  }
+
+  const cancel = () => {
+    setEditing(false)
     correct.reset()
   }
 
@@ -132,7 +139,7 @@ function HistoryRow({
             </span>
           )}
           {reading.note !== '' && <span className="history__note">{reading.note}</span>}
-          <button type="button" className="button button--quiet" onClick={() => setEditing(true)}>
+          <button type="button" className="button button--quiet" onClick={startEditing}>
             Correct
           </button>
         </>
