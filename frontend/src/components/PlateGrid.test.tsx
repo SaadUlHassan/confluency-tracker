@@ -60,7 +60,9 @@ describe('PlateGrid', () => {
     // B3 is exactly 90, which is the boundary that is easy to get wrong.
     const boundary = screen.getByRole('button', { name: /Well B3/ })
     expect(within(boundary).getByText('Ready for passage')).toBeDefined()
-    expect(within(screen.getByRole('button', { name: /Well B2/ })).getByText('Over-confluent'))
+    expect(
+      within(screen.getByRole('button', { name: /Well B2/ })).getByText('Over-confluent'),
+    ).toBeDefined()
   })
 
   it('lays the grid out from the format rather than from the wells present', () => {
