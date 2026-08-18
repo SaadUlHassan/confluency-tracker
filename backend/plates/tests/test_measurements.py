@@ -1,6 +1,6 @@
 """Recording readings and reading them back."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from django.utils import timezone
 
@@ -71,9 +71,13 @@ def test_observation_time_defaults_to_now(api, make_plate):
 
     body = api.post(f"/api/wells/{well.id}/measurements", value=30).json()
 
-    recorded_at = timezone.datetime.fromisoformat(body["recorded_at"].replace("Z", "+00:00"))
+    recorded_at = datetime.fromisoformat(body["recorded_at"].replace("Z", "+00:00"))
     assert abs(recorded_at - timezone.now()) < timedelta(minutes=1)
 
 
 def test_recording_against_an_unknown_well_is_a_404(api):
     assert api.post("/api/wells/999999/measurements", value=30).status_code == 404
+
+
+def test_reading_the_history_of_an_unknown_well_is_a_404(api):
+    assert api.get("/api/wells/999999/measurements").status_code == 404

@@ -26,6 +26,27 @@ def test_a_correction_updates_the_reading_and_keeps_what_it_replaced(api, make_p
     assert revision.reason == "transposed digits"
 
 
+def test_history_marks_only_the_readings_that_were_corrected(api, make_plate, record):
+    """Exercises the EXISTS annotation, not the flag the write path sets.
+
+    The PATCH response reports was_corrected because the view just wrote a
+    revision. The history endpoint has to derive it from the database, and that
+    is what the history panel renders a "corrected" marker from.
+    """
+    plate = make_plate()
+    well = plate.wells.first()
+    untouched = record(well, 40, days_ago=2)
+    mistyped = record(well, 63, days_ago=1)
+
+    api.patch(f"/api/measurements/{mistyped.id}", value=36)
+
+    history = api.get(f"/api/wells/{well.id}/measurements").json()
+    flags = {reading["id"]: reading["was_corrected"] for reading in history}
+
+    assert flags[mistyped.id] is True
+    assert flags[untouched.id] is False
+
+
 def test_a_correction_shows_up_on_the_plate_grid(api, make_plate, record):
     plate = make_plate()
     well = plate.wells.first()
