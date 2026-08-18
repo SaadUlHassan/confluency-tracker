@@ -1,5 +1,5 @@
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig } from 'vitest/config'
 
 // The dev server proxies /api to Django so the browser only ever sees one
 // origin. That is why there is no django-cors-headers dependency: same-origin
@@ -25,5 +25,13 @@ export default defineConfig({
       '/api': { target: apiTarget, changeOrigin: true },
     },
     watch: usePolling ? { usePolling: true, interval: 300 } : undefined,
+  },
+  test: {
+    environment: 'jsdom',
+    setupFiles: ['./src/test-setup.ts'],
+    // Deliberately not UTC. Timestamps are stored as UTC and entered in local
+    // time, so running the suite in a zone with an offset is what makes the
+    // conversion tests capable of failing.
+    env: { TZ: 'America/New_York' },
   },
 })
