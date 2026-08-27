@@ -10,6 +10,8 @@ from datetime import datetime
 from ninja import Schema
 from pydantic import Field
 
+from plates.growth import GrowthStatus
+
 
 class PlateFormatOut(Schema):
     name: str
@@ -23,6 +25,24 @@ class LatestMeasurementOut(Schema):
     recorded_at: datetime
 
 
+class GrowthOut(Schema):
+    """Whether the well is still gaining ground, decided server-side.
+
+    The verdict is computed here rather than left to the client because it is a
+    rule a scientist acts on: a second client must not be able to disagree
+    about which wells are failing. The numbers behind it come too, so the UI
+    can show the comparison instead of asserting the verdict on its own
+    authority. They are null whenever the status says there was nothing to
+    compare.
+    """
+
+    status: GrowthStatus
+    delta: int | None
+    elapsed_hours: float | None
+    previous_value: int | None
+    previous_recorded_at: datetime | None
+
+
 class WellOut(Schema):
     id: int
     label: str
@@ -31,6 +51,9 @@ class WellOut(Schema):
     # Null rather than omitted: a well with no readings is a state the grid has
     # to render, not an absence it has to infer.
     latest_measurement: LatestMeasurementOut | None
+    # Never null, for the same reason: "we cannot assess this well" is one of
+    # the answers, and it is carried by the status rather than by absence.
+    growth: GrowthOut
 
 
 class PlateSummaryOut(Schema):

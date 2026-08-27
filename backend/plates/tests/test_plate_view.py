@@ -48,6 +48,58 @@ def test_the_payload_carries_the_geometry_the_client_renders(api, make_plate):
     assert body["wells"][-1]["label"] == "H12"
 
 
+def test_every_well_carries_a_growth_verdict(api, make_plate, record):
+    """Including the ones that cannot be judged.
+
+    A well with no readings still needs an answer in the payload, because the
+    client renders "we cannot tell" differently from "growing fine" and must
+    not have to infer either from a missing key.
+    """
+    plate = make_plate()
+    stalled, growing, *empty = list(plate.wells.all())
+
+    record(stalled, 11, days_ago=2)
+    record(stalled, 11, days_ago=1)
+    record(growing, 20, days_ago=2)
+    record(growing, 45, days_ago=1)
+
+    wells = {w["label"]: w for w in api.get(f"/api/plates/{plate.id}").json()["wells"]}
+
+    assert wells["A1"]["growth"]["status"] == "slow"
+    assert wells["A1"]["growth"]["delta"] == 0
+    assert wells["A1"]["growth"]["previous_value"] == 11
+    assert wells["A2"]["growth"]["status"] == "healthy"
+    assert wells["A3"]["growth"]["status"] == "no_data"
+    assert wells["A3"]["growth"]["delta"] is None
+
+
+def test_several_wells_can_be_below_the_threshold_at_once(api, make_plate, record):
+    """The brief's case: highlighting is a plate-wide review, not one cell."""
+    plate = make_plate()
+    stalled = list(plate.wells.all())[:3]
+    for well in stalled:
+        record(well, 30, days_ago=2)
+        record(well, 32, days_ago=1)
+
+    wells = api.get(f"/api/plates/{plate.id}").json()["wells"]
+
+    slow = {w["label"] for w in wells if w["growth"]["status"] == "slow"}
+    assert slow == {"A1", "A2", "A3"}
+
+
+def test_a_well_not_measured_recently_is_stale_rather_than_healthy(api, make_plate, record):
+    """Old readings must not be dressed up as a current verdict."""
+    plate = make_plate()
+    well = plate.wells.first()
+    record(well, 10, days_ago=9)
+    record(well, 90, days_ago=8)
+
+    wells = {w["label"]: w for w in api.get(f"/api/plates/{plate.id}").json()["wells"]}
+
+    assert wells["A1"]["growth"]["status"] == "stale"
+    assert wells["A1"]["latest_measurement"]["value"] == 90, "the reading is still shown"
+
+
 def test_unknown_plate_is_a_404(api):
     assert api.get("/api/plates/999999").status_code == 404
 

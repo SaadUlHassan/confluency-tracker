@@ -1,8 +1,9 @@
 # Cell Culture Confluency Tracker
 
 Records and visualises cell confluency measurements on microplates. A scientist
-can see the latest reading in every well of a plate, record a new one, and
-correct one that was transcribed wrong.
+can see the latest reading in every well of a plate, spot the wells that have
+stopped growing, record a new reading, and correct one that was transcribed
+wrong.
 
 Django + Django Ninja for the API, React + TypeScript for the frontend,
 PostgreSQL in the container path.
@@ -16,6 +17,7 @@ PostgreSQL in the container path.
 - [Running it](#running-it)
 - [Data model](#data-model)
 - [How "latest" is determined](#how-latest-is-determined)
+- [Spotting slow growth](#spotting-slow-growth)
 - [Where validation lives](#where-validation-lives)
 - [API design](#api-design)
 - [Frontend structure and data flow](#frontend-structure-and-data-flow)
@@ -203,21 +205,34 @@ observation today. Ordering by `created_at` or by id reports the wrong value in
 exactly the cases that matter, and it looks correct on data where nobody has
 backfilled anything.
 
-The query lives in one named function, [`latest_measurements_for_plate`](backend/plates/queries.py):
+The query lives in one named function, [`recent_measurements_for_plate`](backend/plates/queries.py).
+It returns the last **two** readings per well rather than one, because the grid
+needs the latest value *and* the comparison behind
+[slow growth](#spotting-slow-growth), and fetching them separately would double
+the round trips for the same rows:
 
 ```python
-most_recent_in_well = Subquery(
-    Measurement.objects.filter(well=OuterRef("pk"))
-    .order_by("-recorded_at", "-id")
-    .values("pk")[:1]
+def _nth_most_recent(offset: int) -> Subquery:
+    return Subquery(
+        Measurement.objects.filter(well=OuterRef("pk"))
+        .order_by("-recorded_at", "-id")
+        .values("pk")[offset : offset + 1]      # LIMIT 1 OFFSET n
+    )
+
+wells = Well.objects.filter(plate_id=plate_id).annotate(
+    latest_id=_nth_most_recent(0),
+    previous_id=_nth_most_recent(1),
 )
-latest_ids = (
-    Well.objects.filter(plate_id=plate_id)
-    .annotate(latest_id=most_recent_in_well)
-    .values_list("latest_id", flat=True)
-)
-return {m.well_id: m for m in Measurement.objects.filter(pk__in=latest_ids).order_by()}
+readings = Measurement.objects.filter(
+    Q(pk__in=wells.values_list("latest_id", flat=True))
+    | Q(pk__in=wells.values_list("previous_id", flat=True))
+).order_by("well_id", "-recorded_at", "-id")
+
+return {well_id: list(pair) for well_id, pair in groupby(readings, attrgetter("well_id"))}
 ```
+
+Both annotations inline as nested subqueries, so this is still **one** round
+trip — the second reading costs another index seek per well, not another query.
 
 The correlation target is the point worth defending. The subquery correlates to
 **`Well`**, so it runs one index seek per *well*. The tempting one-liner —
@@ -245,6 +260,80 @@ once the deployment target is pinned.
 Wells with no readings are simply **absent** from the returned map. Callers
 iterate the plate's wells and look up into it, so an empty well renders as "no
 data" rather than disappearing from the grid.
+
+---
+
+## Spotting slow growth
+
+A well sitting at 11% because it stalled and a well at 11% because it was seeded
+yesterday look identical if all you show is the current number. The grid flags
+wells that gained **under 5 percentage points** between their last two
+readings, among wells measured **within the last 2 days**.
+
+![Focus mode on the 96-well plate: four flagged wells out of 96](docs/shot-slow-growth.png)
+
+**The threshold is percentage points, not a ratio.** Confluency is already a
+percentage, so 11% → 14% is three points, and a scientist can check the
+arithmetic against the two numbers on the cell. A ratio would call 2% → 3%
+spectacular growth and 80% → 83% a stall.
+
+**The 2-day window gates the latest reading, and produces its own status.** A
+well last looked at five days ago is `stale`, not `healthy` — "we cannot tell"
+and "growing fine" are different answers, and only one of them is safe to render
+as an unmarked cell. Likewise a well with one reading is `insufficient`, and one
+with none is `no_data`. The count above the grid says how many wells fell into
+those buckets, because "0 slow" means something quite different when half the
+plate has not been measured.
+
+**This rule lives server-side, and the display bands do not.** That looks
+inconsistent until you say why. The bands (20/60/90) are a presentation choice
+this app invented and can change without consulting anyone. The 5%/2-day rule
+was handed over as domain truth and is a decision a scientist acts on: two
+clients must not be able to disagree about which wells are failing. So
+[`plates/growth.py`](backend/plates/growth.py) decides it — a pure function over
+readings, no ORM, so the boundaries are pinned exhaustively without a plate in
+sight — and `GET /api/plates/{id}` carries the verdict *and the numbers behind
+it*, so the UI shows `11% → 11% over 24 h` rather than asserting "slow" and
+asking to be believed. This is the trigger the bands section names below.
+
+### The interface decisions
+
+Sourced from the [ARIA Authoring Practices Guide](https://www.w3.org/WAI/ARIA/apg/),
+plus the constraint that this grid already refuses to signal anything by colour
+alone.
+
+**Flagged wells are always marked; the toggle only isolates.** A stalled well
+missed for want of pressing a button is two more days of incubator time gone.
+"Focus slow growth" adds the two things marking alone cannot give you: a count,
+and a way to isolate.
+
+**Focus mode dims; it never filters.** A plate is a map of real plastic — D2 is
+a physical location. Removing non-matching wells collapses the grid and destroys
+the spatial reference used to find the well at the bench. Dimmed wells stay in
+the DOM, stay focusable, and keep their full accessible names; a dimmed well
+returns to full contrast on hover or focus, so keyboard traversal never lands on
+something invisible.
+
+**Growth is an overlay, not a sixth band colour.** Confluency level and growth
+rate are orthogonal — a well can be over-confluent *and* stalled, which is
+exactly the case in the grid test. Recolouring the cell would destroy the band
+signal, so growth is a dashed outline, a `▼` marker and the word "Slow" laid
+over the band fill. Dashed rather than merely red: the flag has to survive
+greyscale.
+
+**The toggle's label does not change with its state.** APG's button pattern is
+explicit that a toggle whose label changes is announced twice and understood
+once; the state belongs in `aria-pressed`. The count sits in a `role="status"`
+live region, because toggling changes what is emphasised without moving focus,
+and that region is the only thing that tells a screen reader user anything
+happened.
+
+**The count names the wells.** On a 96-well plate "4 wells are slow" is useless
+if finding them means scanning 96 cells, so each flagged label is a chip that
+selects the well. The mode itself lives in the URL (`?plate=1&slow=1`) like the
+rest of the selection, so "these are the wells that have stalled" is a link. A
+pasted link aimed at a plate that has since recovered dims nothing rather than
+blacking out every well and emphasising none.
 
 ---
 
@@ -329,7 +418,8 @@ pagination on history.
 ## Frontend structure and data flow
 
 ```
-App                         plate picker, layout, band legend
+App                         plate picker, layout, legend
+├── GrowthFocusBar          slow-growth count, focus toggle, flagged-well chips
 ├── PlateGrid               CSS grid sized from format.rows / format.columns
 │   └── WellCell            one <button> per well
 └── WellDetailPanel         keyed by well id
@@ -340,7 +430,9 @@ App                         plate picker, layout, band legend
 Supporting modules: `api/client.ts` (fetch plus error extraction),
 `api/types.ts` (the contract), `hooks/usePlates.ts` (queries and mutations),
 `hooks/useSelection.ts` (URL state), `lib/confluency.ts` (bands, pure),
-`lib/time.ts` (relative/absolute formatting and local↔UTC conversion, pure).
+`lib/growth.ts` (wording for the growth verdict, pure — and deliberately no
+thresholds), `lib/time.ts` (relative/absolute formatting and local↔UTC
+conversion, pure).
 
 **Server state lives entirely in TanStack Query. There is no client store.**
 Query keys are `['plates']`, `['plate', plateId]` and
@@ -349,33 +441,52 @@ two things the scientist is looking at — the well's history and the grid's
 latest value — so `onSuccess` invalidates both keys. That is what refreshes the
 grid without a page reload.
 
-**Selection lives in the URL** (`?plate=1&well=3`), not in `useState`. A bench
-reload keeps the view, and a link to a specific well can be pasted into a lab
-notebook. It uses the well **id** rather than its label, because that is the key
-the API accepts, so a pasted link fetches history immediately instead of waiting
-for the plate to resolve. This is two query parameters and a `popstate`
-listener; it did not justify a router.
+**The plate query is the one that also refreshes itself**, every 15 minutes and
+on window focus, against a global default of no refetching. Everything else
+here is a fact that changes only when somebody writes, and a write invalidates
+its key. A growth verdict is not: the server decides it against its own clock,
+so a well becomes `stale` once its latest reading passes the two-day window
+with nothing written anywhere. A tab left open at the bench would otherwise go
+on saying "Slow" — *act on this well* — long after the honest answer became
+"not measured recently", which is the exact failure the `stale` status exists
+to prevent. Fifteen minutes of lateness against a two-day boundary is under 1%.
+Recomputing the client's own staleness instead would have put the two-day rule
+back on both sides of the wire, which is what
+[Spotting slow growth](#spotting-slow-growth) argues against.
+
+**Selection lives in the URL** (`?plate=1&well=3&slow=1`), not in `useState`. A
+bench reload keeps the view, and a link to a specific well — or to a plate's
+stalled wells — can be pasted into a lab notebook. It uses the well **id**
+rather than its label, because that is the key the API accepts, so a pasted link
+fetches history immediately instead of waiting for the plate to resolve. This is
+three query parameters and a `popstate` listener; it did not justify a router.
 
 **The detail panel is keyed by well id.** Without that key React reuses the
 component across selections, and the entry form keeps whatever was typed for the
 previous well while the heading names the new one — which files a reading
 against the wrong well. There is a regression test for exactly that.
 
-**Display bands are computed client-side.** They are presentation thresholds
-rather than domain truth, so the API does not send them. If a LIMS and a mobile
-client had to agree on the same boundaries, they would move server-side as
-configuration — it is a judgement call, not an oversight.
+**Display bands are computed client-side; the slow-growth rule is not.** The
+bands are presentation thresholds this app invented, so the API does not send
+them. The 5%/2-day rule was given as domain truth and drives a decision, so it
+is decided server-side and arrives in the payload — see
+[Spotting slow growth](#spotting-slow-growth) for the full argument. The line
+between the two is "who else would have to agree with this number", and it is a
+judgement call rather than an oversight in either direction.
 
-The boundaries are exactly as specified, including the asymmetry at 90: `90` is
-still *ready for passage* and `91` is over-confluent. Both sides of every
-boundary are in the test table.
+The band boundaries are exactly as specified, including the asymmetry at 90:
+`90` is still *ready for passage* and `91` is over-confluent. Both sides of
+every boundary are in the test table, and the same goes for the growth
+threshold: `+4` is slow, `+5` is not.
 
 **Accessibility.** Wells are real `<button>`s, so focus and keyboard activation
 come for free. Every well states its band **in words** as well as in colour and
 border weight, so the grid is readable in greyscale; the accessible name reads
-"Well A1, 88 percent, recorded 6 hours ago". Compact cells drop the band text
-for want of room and carry it in the `title` instead. Every query has loading,
-error and empty states.
+"Well B1, 11 percent, recorded 6 hours ago, slow growth, 11% → 11%, +0
+percentage points over 24 h". A flagged well is marked by shape (a dashed
+outline), a glyph and that wording, never by hue alone. Compact cells drop the
+band text and the delta for want of room and carry them in the `title` instead,
+while the marker survives. Every query has loading, error and empty states.
 
 ---
 
@@ -413,7 +524,7 @@ recorded next to them. A larger API would justify revisiting it.
 
 ## Testing
 
-**49 backend tests, 26 frontend**, both suites under two seconds.
+**71 backend tests, 46 frontend**, both suites under two seconds.
 
 The brief's two required guarantees have their own cases: a reading can be
 recorded and read back, and a well with several readings keeps all of them while
@@ -421,7 +532,15 @@ reporting the correct latest one. Beyond those, the suites pin the behaviour
 that regresses silently:
 
 - a backdated reading is stored but does **not** become the latest
+- a backdated reading *can* become the **previous** one, which is what the
+  growth comparison is measured against
 - a well with no readings still appears in the plate payload with a null latest
+- a well not measured for two days is `stale` rather than quietly `healthy`,
+  even when its old readings look stalled
+- focus mode dims the other wells rather than removing them, so the grid still
+  has 96 buttons in it
+- the plate refetches on its own, because a growth verdict expires on the
+  server's clock rather than on a write
 - correcting a reading records what it replaced
 - resubmitting an unchanged value is **not** recorded as a correction, and does
   not erase an earlier one
@@ -431,7 +550,11 @@ that regresses silently:
 - `makemigrations --check` passes, so the models cannot drift from the schema
   the tests actually run against
 
-The band table covers both sides of every boundary. The datetime tests run under
+The band table covers both sides of every boundary, and so does the growth
+table: `+4` slow, `+5` healthy, a shrinking well slow, and 47/48/49 hours old
+across the window edge. The seed tests assert that a first run actually shows
+one stalled well on `PLT-001` and several on `PLT-002`, so the feature cannot
+ship demonstrating nothing. The datetime tests run under
 `TZ=America/New_York` rather than UTC, because in UTC the local-to-UTC conversion
 is the identity function and a broken implementation passes — one test asserts
 the environment really is offset, so the others cannot quietly become vacuous.

@@ -8,8 +8,11 @@ import './index.css'
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      // A plate is read far more often than it changes, and every write
-      // invalidates explicitly, so refetching on every window focus is noise.
+      // Most of what this app reads changes only when somebody writes, and a
+      // write invalidates its key explicitly, so refetching on every window
+      // focus is noise. The plate query opts back in -- see usePlate -- because
+      // its growth verdicts age out on the server's clock rather than on a
+      // write, which is the one case this default gets wrong.
       refetchOnWindowFocus: false,
       retry: 1,
     },

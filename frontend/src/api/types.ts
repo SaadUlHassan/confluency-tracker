@@ -21,12 +21,30 @@ export interface LatestMeasurement {
   recorded_at: string
 }
 
+/**
+ * Whether a well is still gaining ground. Decided by the API, not here: the
+ * threshold is a rule a scientist acts on, so two clients must not be able to
+ * disagree about it. `stale` and `insufficient` are separate answers from
+ * `healthy` on purpose -- they mean "we cannot tell", not "it is fine".
+ */
+export type GrowthStatus = 'no_data' | 'stale' | 'insufficient' | 'slow' | 'healthy'
+
+export interface WellGrowth {
+  status: GrowthStatus
+  /** Percentage points gained since the previous reading. Null unless compared. */
+  delta: number | null
+  elapsed_hours: number | null
+  previous_value: number | null
+  previous_recorded_at: string | null
+}
+
 export interface Well {
   id: number
   label: string
   row_index: number
   column_index: number
   latest_measurement: LatestMeasurement | null
+  growth: WellGrowth
 }
 
 export interface PlateSummary {

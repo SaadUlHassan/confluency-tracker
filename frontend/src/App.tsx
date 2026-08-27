@@ -1,3 +1,4 @@
+import { GrowthFocusBar } from './components/GrowthFocusBar'
 import { PlateGrid } from './components/PlateGrid'
 import { WellDetailPanel } from './components/WellDetailPanel'
 import { usePlate, usePlates } from './hooks/usePlates'
@@ -7,7 +8,7 @@ import { BAND_LABELS, type Band } from './lib/confluency'
 const LEGEND: Band[] = ['very-low', 'growing', 'optimal', 'over', 'none']
 
 export default function App() {
-  const { plateId, wellId, select } = useSelection()
+  const { plateId, wellId, focusSlow, select } = useSelection()
   const plates = usePlates()
 
   // Nothing chosen yet: fall back to the first plate the API lists, which is
@@ -16,6 +17,12 @@ export default function App() {
   const plate = usePlate(activePlateId)
 
   const selectedWell = plate.data?.wells.find((well) => well.id === wellId) ?? null
+
+  // Focus is only real when there is something to focus on. Without this, a
+  // pasted `?slow=1` link aimed at a plate that has since recovered would dim
+  // every well on it and emphasise nothing.
+  const hasSlowWells = plate.data?.wells.some((well) => well.growth.status === 'slow') ?? false
+  const focusActive = focusSlow && hasSlowWells
 
   return (
     <div className="app">
@@ -64,9 +71,17 @@ export default function App() {
               or correct a reading
             </p>
 
+            <GrowthFocusBar
+              wells={plate.data.wells}
+              focusSlow={focusActive}
+              onToggleFocus={(next) => select({ focusSlow: next })}
+              onSelectWell={(id) => select({ plateId: plate.data.id, wellId: id })}
+            />
+
             <PlateGrid
               plate={plate.data}
               selectedWellId={wellId}
+              focusSlow={focusActive}
               onSelectWell={(id) => select({ plateId: plate.data.id, wellId: id })}
             />
 
@@ -77,6 +92,14 @@ export default function App() {
                   {BAND_LABELS[band]}
                 </li>
               ))}
+              {/* Growth is a separate axis from confluency, so it gets its own
+                  marker in the legend rather than a sixth band colour. */}
+              <li className="legend__item">
+                <span className="legend__swatch legend__swatch--slow" aria-hidden="true">
+                  ▼
+                </span>
+                Slow growth: under 5 percentage points since the previous reading
+              </li>
             </ul>
           </section>
 
