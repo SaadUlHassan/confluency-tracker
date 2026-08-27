@@ -1,19 +1,24 @@
 import { useCallback, useEffect, useState } from 'react'
 
 /**
- * Which plate and well are selected, held in the URL.
+ * What is being looked at, held in the URL.
  *
  * A bench reload keeps the view, and a link to a specific well can be pasted
  * into a lab notebook. The well is identified by id rather than label because
  * that is what the API accepts, so a pasted link can fetch history immediately
  * instead of waiting for the plate to resolve.
  *
- * Deliberately not react-router: two query parameters do not need one.
+ * The slow-growth focus lives here too rather than in component state, for the
+ * same reason: "these are the wells that have stalled" is a thing worth
+ * sending someone, and the app has no client store by design.
+ *
+ * Deliberately not react-router: three query parameters do not need one.
  */
 
 export interface Selection {
   plateId: number | null
   wellId: number | null
+  focusSlow: boolean
 }
 
 function readSelection(): Selection {
@@ -21,6 +26,7 @@ function readSelection(): Selection {
   return {
     plateId: parseId(params.get('plate')),
     wellId: parseId(params.get('well')),
+    focusSlow: params.get('slow') === '1',
   }
 }
 
@@ -45,6 +51,8 @@ export function useSelection() {
     const params = new URLSearchParams()
     if (next.plateId !== null) params.set('plate', String(next.plateId))
     if (next.wellId !== null) params.set('well', String(next.wellId))
+    // Only written when on, so the ordinary URL stays as short as it was.
+    if (next.focusSlow) params.set('slow', '1')
 
     const query = params.toString()
     window.history.pushState(null, '', query ? `?${query}` : window.location.pathname)

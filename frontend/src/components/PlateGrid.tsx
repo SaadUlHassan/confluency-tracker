@@ -4,6 +4,8 @@ import { WellCell } from './WellCell'
 interface Props {
   plate: PlateDetail
   selectedWellId: number | null
+  /** Play down every well that is not growing slowly. */
+  focusSlow: boolean
   onSelectWell: (wellId: number) => void
 }
 
@@ -13,8 +15,11 @@ interface Props {
  * The grid is sized by `format.rows`/`format.columns` rather than by whatever
  * wells happen to be present, so a denser format is a CSS variable rather than
  * a rewrite. Wells arrive already ordered by position.
+ *
+ * Focus mode dims rather than filters, so the geometry never changes: A1 is
+ * always the top-left cell whatever is being looked for.
  */
-export function PlateGrid({ plate, selectedWellId, onSelectWell }: Props) {
+export function PlateGrid({ plate, selectedWellId, focusSlow, onSelectWell }: Props) {
   const { rows, columns } = plate.format
   const compact = columns > 6
 
@@ -44,6 +49,7 @@ export function PlateGrid({ plate, selectedWellId, onSelectWell }: Props) {
             wells={plate.wells.filter((well) => well.row_index === rowIndex)}
             selectedWellId={selectedWellId}
             compact={compact}
+            focusSlow={focusSlow}
             onSelectWell={onSelectWell}
           />
         ))}
@@ -57,12 +63,14 @@ function Row({
   wells,
   selectedWellId,
   compact,
+  focusSlow,
   onSelectWell,
 }: {
   label: string
   wells: PlateDetail['wells']
   selectedWellId: number | null
   compact: boolean
+  focusSlow: boolean
   onSelectWell: (wellId: number) => void
 }) {
   return (
@@ -76,6 +84,7 @@ function Row({
           well={well}
           selected={well.id === selectedWellId}
           compact={compact}
+          dimmed={focusSlow && well.growth.status !== 'slow'}
           onSelect={onSelectWell}
         />
       ))}

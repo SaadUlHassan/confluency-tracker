@@ -25,6 +25,11 @@
   --band-over-bg: #ece9f7;
   --band-over-line: #5b45b8;
 
+  /* Growth is a second, independent axis: a well can be over-confluent and
+     stalled at once. It is drawn as an outline over the band fill rather than
+     as another fill colour, so the two signals never overwrite each other. */
+  --growth-slow-line: #8a1f18;
+
   font: 16px/1.5 var(--sans);
   color-scheme: light;
 }
@@ -144,6 +149,38 @@ body {
   --line: var(--band-over-line);
 }
 
+/* An outline rather than a border: the left border already carries the band,
+   and dashed keeps the flag legible in greyscale and to anyone who does not
+   separate these hues. */
+.well[data-growth='slow'] {
+  outline: 2px dashed var(--growth-slow-line);
+  outline-offset: -4px;
+}
+
+/* The marker claims `outline`, which outranks the global :focus-visible rule
+   and would leave the flagged wells -- the ones this feature is about -- with
+   no visible focus at all. Focus wins for as long as it lasts; the marker and
+   the word "Slow" still say the well is flagged. */
+.well[data-growth='slow']:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Focus mode plays the rest down instead of removing it. A plate is a map of
+   real plastic: drop cells and D2 is no longer where D2 is. */
+.well[data-dimmed] {
+  opacity: 0.35;
+  filter: saturate(0.35);
+}
+
+/* Keyboard traversal must never land on something invisible, so a dimmed well
+   comes back the moment it is focused or hovered. */
+.well[data-dimmed]:hover,
+.well[data-dimmed]:focus-visible {
+  opacity: 1;
+  filter: none;
+}
+
 .well:hover {
   border-color: var(--text-muted);
 }
@@ -153,9 +190,20 @@ body {
 }
 
 .well__label {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
   font-size: 0.75rem;
   font-weight: 600;
   color: var(--text-muted);
+}
+
+/* The one part of the flag that survives a 96-well cell, so it sits on the
+   label line where there is always room. */
+.well__flag {
+  color: var(--growth-slow-line);
+  font-size: 0.7rem;
+  line-height: 1;
 }
 
 .well__value {
@@ -166,6 +214,15 @@ body {
 
 .well__band {
   font-size: 0.75rem;
+}
+
+.well__delta {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.well[data-growth='slow'] .well__delta {
+  color: var(--growth-slow-line);
 }
 
 .well__time {
@@ -183,8 +240,57 @@ body {
 .well[data-compact] .well__value {
   font-size: 1rem;
 }
-.well[data-compact] .well__band {
+.well[data-compact] .well__band,
+.well[data-compact] .well__delta {
   display: none;
+}
+
+/* --- slow-growth review ------------------------------------------------ */
+
+.growth-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.growth-bar__status {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  /* Takes the whole second row once the count is beside the toggle. */
+  flex-basis: 100%;
+}
+
+.chip {
+  font: inherit;
+  font-size: 0.78rem;
+  padding: 0.15rem 0.5rem;
+  cursor: pointer;
+  border: 1px solid var(--growth-slow-line);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--growth-slow-line);
+}
+
+.chip:hover {
+  background: var(--band-very-low-bg);
+}
+
+.chip__delta {
+  color: var(--text-muted);
 }
 
 .legend {
@@ -232,6 +338,18 @@ body {
 .legend__swatch[data-band='over'] {
   --fill: var(--band-over-bg);
   --line: var(--band-over-line);
+}
+
+/* Not part of the band vocabulary, so it does not borrow the band variables:
+   it shows the marker itself, which is what appears on a flagged well. */
+.legend__swatch--slow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--growth-slow-line);
+  color: var(--growth-slow-line);
+  font-size: 0.55rem;
+  background: var(--bg);
 }
 
 /* --- panel ------------------------------------------------------------- */

@@ -15,8 +15,9 @@ from django.utils import timezone
 from ninja import Router, Status
 from ninja.errors import HttpError
 
+from plates.growth import assess_growth
 from plates.models import Measurement, MeasurementRevision, Plate, Well
-from plates.queries import latest_measurements_for_plate
+from plates.queries import recent_measurements_for_plate
 from plates.schemas import (
     CorrectMeasurementIn,
     MeasurementOut,
@@ -55,15 +56,22 @@ def list_plates(request):
 
 @router.get("/plates/{int:plate_id}", response=PlateDetailOut, tags=["plates"])
 def get_plate(request, plate_id: int):
-    """The plate grid: every well, in position order, with its latest reading."""
+    """The plate grid: every well, in position order, with its latest reading
+    and whether it is still growing."""
     plate = get_object_or_404(Plate.objects.select_related("format"), pk=plate_id)
-    latest = latest_measurements_for_plate(plate.id)
+    recent = recent_measurements_for_plate(plate.id)
 
-    # Iterating wells rather than the latest map is what keeps empty wells in
+    # One instant for the whole plate. Reading the clock per well would let two
+    # wells be judged against different windows in the same response.
+    now = timezone.now()
+
+    # Iterating wells rather than the readings map is what keeps empty wells in
     # the payload. Ordering is server-side so the client renders as it receives.
     wells = list(plate.wells.all())
     for well in wells:
-        well.latest_measurement = latest.get(well.id)
+        readings = recent.get(well.id, [])
+        well.latest_measurement = readings[0] if readings else None
+        well.growth = assess_growth(readings, now=now)
 
     return {
         "id": plate.id,

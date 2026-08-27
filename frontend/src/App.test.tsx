@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import App from './App'
-import type { PlateDetail, PlateSummary } from './api/types'
+import type { PlateDetail, PlateSummary, WellGrowth } from './api/types'
 
 const FORMAT = { name: '6-well', rows: 2, columns: 3 }
 
@@ -14,6 +14,25 @@ const SUMMARY: PlateSummary = {
   format: FORMAT,
 }
 
+const NO_DATA: WellGrowth = {
+  status: 'no_data',
+  delta: null,
+  elapsed_hours: null,
+  previous_value: null,
+  previous_recorded_at: null,
+}
+
+/** Two stalled wells, because the brief is explicit that there can be several. */
+const SLOW: WellGrowth = {
+  status: 'slow',
+  delta: 1,
+  elapsed_hours: 24,
+  previous_value: 10,
+  previous_recorded_at: '2026-08-17T09:00:00Z',
+}
+
+const SLOW_WELLS = ['A2', 'B1']
+
 const PLATE: PlateDetail = {
   ...SUMMARY,
   wells: [
@@ -23,13 +42,19 @@ const PLATE: PlateDetail = {
     ['B1', 1, 0],
     ['B2', 1, 1],
     ['B3', 1, 2],
-  ].map(([label, row, column], index) => ({
-    id: index + 1,
-    label: label as string,
-    row_index: row as number,
-    column_index: column as number,
-    latest_measurement: null,
-  })),
+  ].map(([label, row, column], index) => {
+    const slow = SLOW_WELLS.includes(label as string)
+    return {
+      id: index + 1,
+      label: label as string,
+      row_index: row as number,
+      column_index: column as number,
+      latest_measurement: slow
+        ? { id: index + 100, value: 11, recorded_at: '2026-08-18T09:00:00Z' }
+        : null,
+      growth: slow ? SLOW : NO_DATA,
+    }
+  }),
 }
 
 function respond(data: unknown) {
@@ -105,5 +130,89 @@ describe('selecting a well', () => {
     renderApp()
 
     expect(await screen.findByText(/Record a reading for A3/)).toBeDefined()
+  })
+})
+
+describe('reviewing slow growth', () => {
+  const toggle = () => screen.getByRole('button', { name: 'Focus slow growth' })
+
+  it('counts the slow wells without being asked to', async () => {
+    // Always on, because a stalled well missed for want of pressing a button
+    // is two more days of incubator time gone.
+    renderApp()
+
+    expect(await screen.findByRole('status')).toBeDefined()
+    expect(screen.getByRole('status').textContent).toMatch(
+      /2 wells grew under 5% between their last two readings/,
+    )
+  })
+
+  it('says how many wells it could not assess', async () => {
+    // "0 slow" means something quite different when four wells have never
+    // been measured, so the qualifier is part of the answer.
+    renderApp()
+
+    expect((await screen.findByRole('status')).textContent).toMatch(/4 not assessable/)
+  })
+
+  it('keeps the toggle label fixed and reports its state through aria-pressed', async () => {
+    // A toggle whose label changes with its state is announced twice and
+    // understood once (ARIA APG, button pattern).
+    renderApp()
+
+    await screen.findByRole('button', { name: /Well A1/ })
+    expect(toggle().getAttribute('aria-pressed')).toBe('false')
+
+    fireEvent.click(toggle())
+
+    await waitFor(() => expect(toggle().getAttribute('aria-pressed')).toBe('true'))
+    expect(new URLSearchParams(window.location.search).get('slow')).toBe('1')
+  })
+
+  it('plays down the other wells without removing any of them', async () => {
+    const { container } = renderApp()
+
+    await screen.findByRole('button', { name: /Well A1/ })
+    fireEvent.click(toggle())
+
+    await waitFor(() => expect(container.querySelectorAll('.well[data-dimmed]')).toHaveLength(4))
+    expect(container.querySelectorAll('.well')).toHaveLength(6)
+  })
+
+  it('names the flagged wells and jumps to the one picked', async () => {
+    // On a 96-well plate a count is useless without a way to reach the cells.
+    renderApp()
+
+    const chips = within(await screen.findByRole('list', { name: 'Wells growing slowly' }))
+    fireEvent.click(chips.getByRole('button', { name: /B1/ }))
+
+    expect(await screen.findByText(/Record a reading for B1/)).toBeDefined()
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get('well')).toBe('4'))
+  })
+
+  it('does not dim a whole plate that has nothing to focus on', async () => {
+    // A pasted `?slow=1` link aimed at a plate that has since recovered must
+    // not black out every well and emphasise nothing.
+    window.history.replaceState(null, '', '/?plate=1&slow=1')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((path: string) => {
+        if (path === '/api/plates') return respond([SUMMARY])
+        if (path === '/api/plates/1') {
+          return respond({
+            ...PLATE,
+            wells: PLATE.wells.map((well) => ({ ...well, growth: NO_DATA })),
+          })
+        }
+        if (/^\/api\/wells\/\d+\/measurements$/.test(path)) return respond([])
+        throw new Error(`unexpected request: ${path}`)
+      }),
+    )
+
+    const { container } = renderApp()
+
+    await screen.findByRole('button', { name: /Well A1/ })
+    expect(container.querySelectorAll('.well[data-dimmed]')).toHaveLength(0)
+    expect(toggle().getAttribute('aria-pressed')).toBe('false')
   })
 })
