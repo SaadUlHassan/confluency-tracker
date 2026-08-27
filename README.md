@@ -441,6 +441,19 @@ two things the scientist is looking at — the well's history and the grid's
 latest value — so `onSuccess` invalidates both keys. That is what refreshes the
 grid without a page reload.
 
+**The plate query is the one that also refreshes itself**, every 15 minutes and
+on window focus, against a global default of no refetching. Everything else
+here is a fact that changes only when somebody writes, and a write invalidates
+its key. A growth verdict is not: the server decides it against its own clock,
+so a well becomes `stale` once its latest reading passes the two-day window
+with nothing written anywhere. A tab left open at the bench would otherwise go
+on saying "Slow" — *act on this well* — long after the honest answer became
+"not measured recently", which is the exact failure the `stale` status exists
+to prevent. Fifteen minutes of lateness against a two-day boundary is under 1%.
+Recomputing the client's own staleness instead would have put the two-day rule
+back on both sides of the wire, which is what
+[Spotting slow growth](#spotting-slow-growth) argues against.
+
 **Selection lives in the URL** (`?plate=1&well=3&slow=1`), not in `useState`. A
 bench reload keeps the view, and a link to a specific well — or to a plate's
 stalled wells — can be pasted into a lab notebook. It uses the well **id**
@@ -526,6 +539,8 @@ that regresses silently:
   even when its old readings look stalled
 - focus mode dims the other wells rather than removing them, so the grid still
   has 96 buttons in it
+- the plate refetches on its own, because a growth verdict expires on the
+  server's clock rather than on a write
 - correcting a reading records what it replaced
 - resubmitting an unchanged value is **not** recorded as a correction, and does
   not erase an earlier one

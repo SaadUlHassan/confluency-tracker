@@ -190,6 +190,31 @@ describe('reviewing slow growth', () => {
     await waitFor(() => expect(new URLSearchParams(window.location.search).get('well')).toBe('4'))
   })
 
+  it('refetches the plate on its own, because verdicts expire without a write', async () => {
+    // A growth verdict is decided against the server's clock, so a well turns
+    // `stale` with nothing written anywhere. A tab left open at the bench would
+    // otherwise keep saying "Slow" -- act on this well -- long after the honest
+    // answer became "not measured recently".
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      renderApp()
+      await screen.findByRole('button', { name: /Well A1/ })
+
+      const plateFetches = () =>
+        (globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.filter(
+          ([path]) => path === '/api/plates/1',
+        ).length
+
+      expect(plateFetches()).toBe(1)
+
+      await vi.advanceTimersByTimeAsync(16 * 60 * 1000)
+
+      expect(plateFetches()).toBeGreaterThan(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('does not dim a whole plate that has nothing to focus on', async () => {
     // A pasted `?slow=1` link aimed at a plate that has since recovered must
     // not black out every well and emphasise nothing.
